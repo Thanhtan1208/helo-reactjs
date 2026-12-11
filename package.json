@@ -2,19 +2,21 @@
   "name": "hello-react",
   "private": true,
   "workspaces": [
-    "client",
-    "admin",
-    "server"
+    "apps/*",
+    "packages/*"
   ],
   "scripts": {
-    "dev": "concurrently -n server,client,admin -c yellow,cyan,magenta \"npm:dev:server\" \"npm:dev:client\" \"npm:dev:admin\"",
-    "dev:server": "npm run dev -w server",
+    "dev": "concurrently -n api,client,admin -c yellow,cyan,magenta \"npm:dev:api\" \"npm:dev:client\" \"npm:dev:admin\"",
+    "dev:api": "npm run dev -w api",
     "dev:client": "npm run dev -w client",
     "dev:admin": "npm run dev -w admin",
     "build": "npm run build -w client -w admin",
     "build:client": "npm run build -w client",
     "build:admin": "npm run build -w admin",
-    "lint": "oxlint client/src admin/src server"
+    "db:migrate": "npm run db:migrate -w api",
+    "db:seed": "npm run db:seed -w api",
+    "create-user": "npm run create-user -w api --",
+    "lint": "oxlint apps packages"
   },
   "devDependencies": {
     "concurrently": "^10.1.0",

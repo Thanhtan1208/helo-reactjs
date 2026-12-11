@@ -2,80 +2,122 @@
 
 ## Chạy dự án
 
-Repo gồm 2 app React (npm workspaces): **client** (trang người dùng), **admin** (trang quản trị), và **server** (API nhỏ nối MySQL).
+Monorepo (npm workspaces) gồm 3 app + 1 package dùng chung:
 
-Lần đầu:
-1. Bật **MySQL** trong XAMPP.
-2. Tạo database: `/Applications/XAMPP/xamppfiles/bin/mysql -uroot < server/schema.sql` (hoặc dán `server/schema.sql` vào phpMyAdmin).
-3. `cp server/.env.example server/.env` rồi sửa user/mật khẩu MySQL nếu khác.
+| | Thư mục | Công nghệ | Cổng |
+|---|---|---|---|
+| Trang người dùng | `apps/client` | React + Vite | 5173 |
+| Trang quản trị (cần đăng nhập) | `apps/admin` | React + Vite | 5174 |
+| API | `apps/api` | Node.js + Express + MySQL | 3000 |
+| Code dùng chung | `packages/shared` | JS thuần | — |
+
+### Lần đầu cài đặt
 
 ```bash
-npm install            # chạy 1 lần ở thư mục gốc, cài cho cả 3
-npm run dev            # bật cả 3 cùng lúc (Ctrl + C để tắt hết)
-npm run dev:client     # hoặc từng app: client http://localhost:5173
-npm run dev:admin      #               admin  http://localhost:5174
-npm run dev:server     #               API    http://localhost:3000/api/members
-npm run build          # build cả 2 → client/dist, admin/dist
-npm run build:client   # hoặc build riêng từng app
-npm run lint           # kiểm tra code cả 2 app
+npm install                                   # 1 lần ở thư mục gốc, cài cho tất cả
+cp apps/api/.env.example apps/api/.env        # rồi điền user/mật khẩu MySQL + JWT_SECRET
+npm run db:seed                               # tạo database, bảng và dữ liệu mẫu (bật MySQL trong XAMPP trước)
+npm run create-user -- admin <mật-khẩu>       # tạo tài khoản đăng nhập admin (≥ 8 ký tự)
 ```
 
-Cài thư viện cho riêng 1 app: `npm install <tên-gói> -w client` (hoặc `-w admin`).
+### Lệnh hằng ngày
+
+```bash
+npm run dev            # bật cả 3 (Ctrl + C để tắt hết)
+npm run dev:client     # hoặc từng app
+npm run dev:admin
+npm run dev:api
+npm run db:migrate     # chạy migration mới (sau khi pull code có file migrations/ mới)
+npm run build          # build client + admin → apps/*/dist
+npm run lint
+```
+
+Cài thư viện cho 1 app: `cd apps/<app> && npm install <tên-gói>`.
 
 ## 1. Cấu trúc thư mục
 
 ```
 hello-react/
-├── package.json          # Gốc: khai báo workspaces + scripts chạy từng app
-├── package-lock.json     # 1 file khóa phiên bản chung cho cả repo
-├── .oxlintrc.json        # Lint dùng chung
-├── .gitignore
-├── client/               # APP NGƯỜI DÙNG (deploy 1 link riêng)
-│   ├── package.json      # Thư viện của client
-│   ├── index.html
-│   ├── vite.config.js    # cổng 5173
-│   ├── public/
-│   └── src/
-│       ├── main.jsx      # Điểm khởi động: gắn <App /> vào #root
-│       ├── App.jsx       # Ghép Header + trang + Footer
-│       ├── index.css
-│       ├── assets/       # Ảnh, icon import trong code
-│       ├── components/   # Header, Footer, Clock...
-│       ├── pages/        # Mỗi file = 1 trang
-│       └── services/     # Gọi API
-├── server/               # API: NƠI DUY NHẤT KẾT NỐI MYSQL
-│   ├── server.js         # ⭐ kết nối DB (pool) + các API GET/POST/DELETE /api/members
-│   ├── schema.sql        # tạo database + bảng members
-│   ├── .env              # mật khẩu DB (không commit, đã có trong .gitignore)
-│   └── .env.example      # mẫu .env cho cả nhóm
-└── admin/                # APP QUẢN TRỊ (deploy 1 link riêng)
-    ├── package.json
-    ├── index.html        # có noindex: Google không index trang admin
-    ├── vite.config.js    # cổng 5174
-    ├── public/
-    └── src/
-        ├── main.jsx
-        ├── App.jsx       # Layout Sidebar + trang đang chọn
-        ├── index.css
-        ├── components/   # Sidebar...
-        ├── pages/        # Dashboard, Members...
-        └── services/     # Gọi API
+├── package.json              # workspaces + lệnh chạy chung
+├── apps/
+│   ├── client/src/
+│   │   ├── main.jsx          # điểm khởi động
+│   │   ├── app/App.jsx       # khung: Header + Footer + khai báo route
+│   │   ├── features/         # ⭐ mỗi tính năng 1 thư mục: trang + hàm gọi API của nó
+│   │   │   ├── home/         #    HomePage.jsx, Clock.jsx
+│   │   │   ├── members/      #    MembersPage.jsx, memberApi.js
+│   │   │   ├── about/
+│   │   │   └── contact/      #    ContactPage.jsx, contactApi.js
+│   │   ├── components/       # chỉ component DÙNG CHUNG nhiều trang: Header, Footer
+│   │   └── assets/
+│   ├── admin/src/
+│   │   ├── main.jsx          # bọc App trong AuthProvider
+│   │   ├── app/              # App.jsx (route), AdminLayout.jsx (sidebar + chặn chưa đăng nhập)
+│   │   ├── features/
+│   │   │   ├── auth/         #    LoginPage, AuthProvider, useAuth, authApi
+│   │   │   ├── dashboard/
+│   │   │   ├── members/
+│   │   │   └── contacts/
+│   │   ├── components/       # Sidebar
+│   │   └── lib/api.js        # gọi API; hết phiên (401) → về trang đăng nhập
+│   └── api/
+│       ├── .env              # mật khẩu DB + JWT_SECRET (KHÔNG commit)
+│       ├── src/
+│       │   ├── server.js     # mở cổng
+│       │   ├── app.js        # cấu hình Express, gắn routes + bắt lỗi
+│       │   ├── config/       # env.js (đọc .env), ⭐ db.js (KẾT NỐI MYSQL)
+│       │   ├── routes/       # URL → controller, gắn requireAuth cho API cần đăng nhập
+│       │   ├── controllers/  # nhận request → gọi validator + service → trả response
+│       │   ├── services/     # nghiệp vụ (đăng nhập, "không tìm thấy thì báo 404"...)
+│       │   ├── repositories/ # CHỈ chứa câu SQL
+│       │   ├── validators/   # kiểm tra dữ liệu gửi lên
+│       │   ├── middlewares/  # requireAuth, rateLimit (chống dò mật khẩu/spam), errorHandler
+│       │   └── utils/        # HttpError, băm mật khẩu
+│       ├── migrations/       # 001_..., 002_... thay đổi bảng theo thứ tự
+│       ├── seeds/            # dữ liệu mẫu
+│       └── scripts/          # migrate.js, createUser.js
+└── packages/shared/src/      # dùng chung 3 app: request() gọi API, LIMITS (độ dài tối đa các ô)
 ```
 
-**Luồng chạy (mỗi app):** `index.html` → `src/main.jsx` → `<App />` → `components/` + `pages/` → (`pages` gọi `services/` lấy dữ liệu)
-
-Quy tắc: `client/` và `admin/` **không import code của nhau**, và **không kết nối MySQL trực tiếp** (trình duyệt không làm được, và sẽ lộ mật khẩu DB). Hai app gọi `fetch('/api/...')` → Vite chuyển sang `server/` → server chạy SQL:
+### Luồng 1 request
 
 ```mermaid
 flowchart LR
-  C[client :5173] -- fetch /api --> S[server :3000]
-  A[admin :5174] -- fetch /api --> S
-  S -- SQL --> D[(MySQL XAMPP)]
+  P[features/.../XxxPage.jsx] --> F[xxxApi.js<br/>fetch /api/...] -- Vite proxy --> R[routes]
+  R --> M[middlewares<br/>requireAuth] --> C[controllers] --> V[validators]
+  C --> S[services] --> Re[repositories<br/>SQL] --> D[(MySQL<br/>config/db.js)]
 ```
 
-Thêm 1 chức năng mới (vd: bài viết) = thêm bảng trong `schema.sql` → thêm API trong `server.js` → thêm hàm trong `services/` → dùng trong `pages/`.
+### Đăng nhập admin
 
-Quy ước: tên component viết hoa chữ đầu (`Header.jsx`), mỗi file một component, `export default`.
+- Mật khẩu băm bằng `scrypt`, DB chỉ lưu `salt:hash`.
+- Đăng nhập đúng → server ký **JWT** và lưu vào **cookie httpOnly** (JS trên trang không đọc được → chống XSS lấy trộm; `sameSite: strict` → chống CSRF).
+- API công khai: `GET /api/members`, `POST /api/contacts`. Còn lại cần đăng nhập.
+- Đăng nhập: tối đa 10 lần / 15 phút / IP. Gửi liên hệ: 5 lần / 10 phút / IP.
+
+### API
+
+| Method | URL | Cần đăng nhập |
+|---|---|---|
+| POST | `/api/auth/login` · `/api/auth/logout` | — |
+| GET | `/api/auth/me` | ✓ |
+| GET | `/api/members` | — |
+| POST · DELETE | `/api/members` · `/api/members/:id` | ✓ |
+| POST | `/api/contacts` | — |
+| GET · DELETE | `/api/contacts` · `/api/contacts/count` · `/api/contacts/:id` | ✓ |
+
+### Quy tắc
+
+- Các app **không import code của nhau**. Code dùng chung → `packages/shared`.
+- React **không kết nối MySQL**. Chỉ `apps/api/src/repositories` viết SQL.
+- Đổi cấu trúc bảng = **thêm** file `migrations/00X_...sql` mới, không sửa file cũ đã chạy.
+- Tên component viết hoa (`MembersPage.jsx`), mỗi file một component, `export default`.
+
+### Thêm 1 tính năng mới (vd: bài viết)
+
+1. `apps/api/migrations/004_create_posts.sql` → `npm run db:migrate`
+2. API: `repositories/postRepository.js` → `services/postService.js` → `validators/postValidator.js` → `controllers/postController.js` → `routes/postRoutes.js` → gắn vào `routes/index.js`
+3. Giao diện: `apps/admin/src/features/posts/` (`PostsPage.jsx` + `postApi.js`) → thêm `<Route>` trong `app/App.jsx` + mục trong `Sidebar.jsx`
 
 ## 2. Virtual DOM
 
@@ -89,7 +131,7 @@ flowchart LR
   D --> E[Reconciliation<br/>cập nhật đúng node đó<br/>trên DOM thật]
 ```
 
-**Thử ngay:** chạy `npm run dev`, mở DevTools (F12) → tab *Elements*. Trong khung đồng hồ ([client/src/components/Clock.jsx](client/src/components/Clock.jsx)) chỉ dòng giờ nhấp nháy mỗi giây, dòng "Đoạn này không đổi" thì không → đó là Virtual DOM chỉ cập nhật phần thay đổi.
+**Thử ngay:** chạy `npm run dev`, mở DevTools (F12) → tab *Elements*. Trong khung đồng hồ ([apps/client/src/features/home/Clock.jsx](apps/client/src/features/home/Clock.jsx)) chỉ dòng giờ nhấp nháy mỗi giây, dòng "Đoạn này không đổi" thì không → đó là Virtual DOM chỉ cập nhật phần thay đổi.
 
 ## 3. Đưa lên GitHub (làm việc nhóm)
 
@@ -130,20 +172,20 @@ Client và admin là **2 project riêng** trên Vercel/Netlify, cùng trỏ vào
 
 | | Client | Admin |
 |---|---|---|
-| Root Directory / Base directory | `client` | `admin` |
+| Root Directory / Base directory | `apps/client` | `apps/admin` |
 | Build command | `npm run build` | `npm run build` |
 | Output / Publish directory | `dist` | `dist` |
 
 ### Vercel
 1. Vào https://vercel.com → *Sign up with GitHub*.
-2. *Add New → Project* → chọn repo → *Root Directory* chọn `client` → *Deploy*.
-3. Làm lại bước 2 với *Root Directory* = `admin` → được link admin riêng.
+2. *Add New → Project* → chọn repo → *Root Directory* chọn `apps/client` → *Deploy*.
+3. Làm lại bước 2 với *Root Directory* = `apps/admin` → được link admin riêng.
 
 ### Netlify
 1. Vào https://netlify.com → đăng nhập bằng GitHub.
 2. *Add new site → Import an existing project* → chọn repo.
-3. Base directory: `client`, Build command: `npm run build`, Publish directory: `client/dist` → *Deploy*.
-4. Tạo site thứ 2 với Base directory `admin`, Publish `admin/dist`.
+3. Base directory: `apps/client`, Build command: `npm run build`, Publish directory: `apps/client/dist` → *Deploy*.
+4. Tạo site thứ 2 với Base directory `apps/admin`, Publish `apps/admin/dist`.
 
 ### Build lỗi?
 Mở tab *Deployments* (Vercel) / *Deploys* (Netlify) → xem *Build log*. Lỗi hay gặp:
